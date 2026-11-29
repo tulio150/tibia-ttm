@@ -334,7 +334,7 @@ namespace Video {
 				}
 			}
 			else if (!Parser->Pending && !Parser->PlayerData) {
-				if (!Started()) throw ERROR_CORRUPT_VIDEO;
+				if (!Started()) throw bad_read();
 				DWORD Delay = Time - LastTime;
 				if (Delay > BIGDELAY) {
 					Delay = BIGDELAY;
@@ -371,16 +371,17 @@ namespace Video {
 		File.Uncompress();
 		File.Read<BYTE>(); // Fake TibiCAM version, ignore it (all other CAM recorders use 6 because >822)
 		if (File.Read<BYTE>() != 2) throw ERROR_CORRUPT_VIDEO; // Fake TibiCAM encryption flag (but not really encrypted)
-		DWORD Packets = File.Read<DWORD>();
+		DWORD Packets = File.Read<DWORD>(), i = 0;
 		if (Packets < 54) throw ERROR_CORRUPT_VIDEO;
 		Packets -= 53; // Some recorders are off by 2 or 4 packets
 		VideoLoader Src;
-		for (DWORD i = 0; File.Peek(); MainWnd::Progress_Set(++i, Packets)) {
+		do {
 			File.Read<WORD>(); // Ignore this size, it can overflow
 			File.Read(Src.Time);
 			Src.Read(File);
 			File.Read<DWORD>(); // Ignore checksum, some recorders misuse it (LZMA already checksums)
-		}
+			MainWnd::Progress_Set(++i, Packets);
+		} while (File.Peek());
 		if (!Started()) throw ERROR_CORRUPT_VIDEO;
 	}
 
@@ -447,11 +448,9 @@ namespace Video {
 					Want = 2;
 				}
 			}
-			if (Avail) {
-				CopyMemory(Store, Data, Avail);
-				Store += Avail;
-				Want -= Avail;
-			}
+			CopyMemory(Store, Data, Avail);
+			Store += Avail;
+			Want -= Avail;
 		}
 	};
 
@@ -462,7 +461,7 @@ namespace Video {
 		CONST DWORD TotalTime = File.Read<DWORD>();
 		Converter Src;
 		Src.Time = 0;
-		while (File.Peek()) {
+		do {
 			switch (File.Read<BYTE>()) {
 				WORD Size;
 				BYTE Data[0xFFFF];
@@ -475,7 +474,7 @@ namespace Video {
 			default: throw bad_read();
 			}
 			MainWnd::Progress_Set(Src.Time, TotalTime);
-		}
+		} while (File.Peek());
 		if (!Started()) throw ERROR_CORRUPT_VIDEO;
 		if (Src.Time != TotalTime) throw bad_read();
 	}
@@ -499,44 +498,58 @@ namespace Video {
 		File.Save();
 	}
 
+	HCRYPTKEY GetRecKey() {
+		if (!RecKey) {
+			static const struct {
+				BLOBHEADER Header = { PLAINTEXTKEYBLOB, CUR_BLOB_VERSION, NULL, CALG_AES_256 };
+				DWORD Size = 32;
+				BYTE Key[33] = "Thy key is mine © 2006 GB Monaco";
+			} RecBlob;
+			if (!CryptImportKey(WinCrypt, LPCBYTE(&RecBlob), sizeof(RecBlob), NULL, NULL, &RecKey)) return NULL;
+			CONST DWORD AesMode = CRYPT_MODE_ECB;
+			if (!CryptSetKeyParam(RecKey, KP_MODE, LPCBYTE(&AesMode), NULL)) {
+				CryptDestroyKey(RecKey);
+				RecKey = NULL;
+			}
+		}
+		return RecKey;
+	}
 	WORD GuessVersion(CONST PacketData& Src) { // Timestamps idea from TibiaRC
 		if (Src.Size > 50) for (WORD i = Src.Size - 50; i--;) {
 			if (Src.Data[i] == 0xB4 && !DiffMemory(Src.Data + i + 4, "Your last visit in Tibia: ", 26)) {
 				if (*(WORD*)(Src.Data + i + 2) < 39) return 0;
 				LPCSTR Msg = LPCSTR(Src.Data + i + 30);
 				if (!IsCharDigit(Msg[0])) return 0;
-				BYTE Day = 0;
+				DWORD Timestamp = 0;
 				if (Msg[1] == '.') {
 					if (Msg[2] != ' ') return 0;
-					Day = CharToDigit(Msg[0]);
+					Timestamp = CharToDigit(Msg[0]);
 					Msg += 3;
 				}
 				else if (Msg[2] == '.') {
 					if (!IsCharDigit(Msg[1])) return 0;
 					if (Msg[3] != ' ') return 0;
-					Day = DecimalChars(2, Split2(Msg, 0, 1));
-					if (Day > 31) return 0;
+					Timestamp = DecimalChars(2, Split2(Msg, 0, 1));
 					Msg += 4;
 				}
 				else return 0;
-				BYTE Mon;
 				switch (*(DWORD*)Msg) {
-				case 0x206E614A: Mon = 1; break; // Jan
-				case 0x20626546: Mon = 2; break; // Feb
-				case 0x2072614D: Mon = 3; break; // Mar
-				case 0x20727041: Mon = 4; break; // Apr
-				case 0x2079614D: Mon = 5; break; // May
-				case 0x206E754A: Mon = 6; break; // Jun
-				case 0x206C754A: Mon = 7; break; // Jul
-				case 0x20677541: Mon = 8; break; // Aug
-				case 0x20706553: Mon = 9; break; // Sep
-				case 0x2074634F: Mon = 10; break; // Oct
-				case 0x20766F4E: Mon = 11; break; // Nov
-				case 0x20636544: Mon = 12; break; // Dec
+				case 0x206E614A: Timestamp += 100; break; // Jan
+				case 0x20626546: Timestamp += 200; break; // Feb
+				case 0x2072614D: Timestamp += 300; break; // Mar
+				case 0x20727041: Timestamp += 400; break; // Apr
+				case 0x2079614D: Timestamp += 500; break; // May
+				case 0x206E754A: Timestamp += 600; break; // Jun
+				case 0x206C754A: Timestamp += 700; break; // Jul
+				case 0x20677541: Timestamp += 800; break; // Aug
+				case 0x20706553: Timestamp += 900; break; // Sep
+				case 0x2074634F: Timestamp += 1000; break; // Oct
+				case 0x20766F4E: Timestamp += 1100; break; // Nov
+				case 0x20636544: Timestamp += 1200; break; // Dec
 				default: return 0;
 				}
 				if (!AreCharDigits(4, Split4(Msg, 4, 5, 6, 7))) return 0;
-				return Tibia::VersionAt(DecimalChars(4, Split4(Msg, 4, 5, 6, 7)) * 10000 + Mon * 100 + Day);
+				return Tibia::VersionAt(Timestamp + DecimalChars(4, Split4(Msg, 4, 5, 6, 7)) * 10000);
 			}
 		}
 		return 0;
@@ -562,21 +575,8 @@ namespace Video {
 			}
 			else {
 				if (Packets < 58) throw ERROR_CORRUPT_VIDEO;
+				if (Version > 4 && !GetRecKey()) throw ERROR_CANNOT_OPEN_VIDEO_FILE;
 				Packets -= 57;
-				if (Version > 4 && !RecKey) {
-					static const struct {
-						BLOBHEADER Header = { PLAINTEXTKEYBLOB, CUR_BLOB_VERSION, NULL, CALG_AES_256 };
-						DWORD Size = 32;
-						BYTE Key[33] = "Thy key is mine © 2006 GB Monaco";
-					} RecBlob;
-					if (!CryptImportKey(WinCrypt, LPCBYTE(&RecBlob), sizeof(RecBlob), NULL, NULL, &RecKey)) throw ERROR_CANNOT_OPEN_VIDEO_FILE;
-					CONST DWORD AesMode = CRYPT_MODE_ECB;
-					if (!CryptSetKeyParam(RecKey, KP_MODE, LPCBYTE(&AesMode), NULL)) {
-						CryptDestroyKey(RecKey);
-						RecKey = NULL;
-						throw ERROR_CANNOT_OPEN_VIDEO_FILE;
-					}
-				}
 				CONST CHAR Mod = Version < 4 ? 5 : Version < 6 ? 8 : 6;
 				for (DWORD i = 0; i < Packets; MainWnd::Progress_Set(++i, Packets)) {
 					DWORD Size = File.Read<WORD>();
@@ -585,8 +585,8 @@ namespace Video {
 					if (File.Read<DWORD>() != adler32(1, Data, Size) && !Override) break;
 					CHAR Key = Size + Src.Time - 31, Rem;
 					for (DWORD i = 0; i < Size; i++) Data[i] += ((Rem = (Key += 33) % Mod) > 0 ? Rem - Mod : Rem) - Key;
-					if (Version > 4 && !CryptDecrypt(RecKey, NULL, TRUE, NULL, Data, &Size)) break;
-					Src.Read(Data, Size);
+					if (Version < 5 || CryptDecrypt(RecKey, NULL, TRUE, NULL, Data, &Size)) Src.Read(Data, Size);
+					else if (!Override) break;
 				}
 			}
 		}
@@ -770,16 +770,99 @@ namespace Video {
 		MainWnd::Progress_Stop();
 	}
 
+	WORD QueryVersion(CONST LPCTSTR FileName) {
+		if (LPCTSTR Extension = PathFindExtension(FileName)) {
+			try {
+				if (!_tcsicmp(Extension, _T(".ttm"))) {
+					return ReadingFile(FileName).Read<WORD>();
+				}
+				else if (!_tcsicmp(Extension, _T(".cam"))) {
+					ReadingFile File(FileName);
+					File.Skip(32);
+					BYTE Version[4];
+					File.Read(Version);
+					return Version[0] > 99 || Version[1] > 9 || Version[2] > 9 || Version[3] ? 0 : Decimal(3, Split3(Version, 0, 1, 2));
+				}
+				else if (!_tcsicmp(Extension, _T(".tmv"))) {
+					GzipMappedFile File(FileName);
+					if (File.Read<WORD>() != 2) return 0;
+					return File.Read<WORD>();
+				}
+				else if (!_tcsicmp(Extension, _T(".rec"))) {
+					MappedFile File(FileName);
+					CONST BYTE Version = File.Read<BYTE>();
+					if (Version < 2) return 0;
+					CONST BYTE Encryption = File.Read<BYTE>();
+					if (!Encryption || Encryption > 2) return 0;
+					DWORD Packets = File.Read<DWORD>();
+					if (!Tibia::Running) {
+						CONST WORD Versions[] = { 700, WORD(Encryption < 2 ? 710 : 730), 770, 772, 800, 830, 980, 1054, 1058, 1080, LATEST };
+						Tibia::Version = Versions[Version < 12 ? Version - 2 : 10];
+					}
+					Converter Src;
+					if (Encryption < 2) do {
+						CONST DWORD Size = File.Read<DWORD>();
+						File.Read(Src.Time);
+						Src.Read(File.Skip(Size), Size);
+					} while (!First && --Packets);
+					else {
+						if (Packets < 58) return 0;
+						if (Version > 4 && !GetRecKey()) return 0;
+						Packets -= 57;
+						CONST CHAR Mod = Version < 4 ? 5 : Version < 6 ? 8 : 6;
+						do {
+							DWORD Size = File.Read<WORD>();
+							File.Read(Src.Time);
+							CONST LPBYTE Data = File.Skip(Size);
+							if (File.Read<DWORD>() != adler32(1, Data, Size)) return 0;
+							CHAR Key = Size + Src.Time - 31, Rem;
+							for (DWORD i = 0; i < Size; i++) Data[i] += ((Rem = (Key += 33) % Mod) > 0 ? Rem - Mod : Rem) - Key;
+							if (Version > 4 && !CryptDecrypt(RecKey, NULL, TRUE, NULL, Data, &Size)) return 0;
+							Src.Read(Data, Size);
+						} while (!First && --Packets);
+					}
+					if (First) {
+						WORD Guess = GuessVersion(*&*First);
+						Current->EndSession();
+						Current = First;
+						First = NULL;
+						Unload();
+						return Guess;
+					}
+				}
+			}
+			catch (bad_read()) {}
+			catch (bad_alloc()) {}
+		}
+		return 0;
+	}
+
 	UINT_PTR CALLBACK FileDialogHook(HWND Dialog, UINT Message, WPARAM Wp, LPARAM Lp) {
 		switch (Message) {
 			case WM_NOTIFY:
 				switch (LPNMHDR(Lp)->code) {
 					case CDN_INITDONE:
 						if (!Last) {
-							HWND Parent = GetParent(Dialog);
 							TCHAR Overrride[40];
 							LoadString(NULL, LABEL_OVERRIDE, Overrride, 40);
-							CommDlg_OpenSave_SetControlText(Parent, chx1, Overrride);
+							CommDlg_OpenSave_SetControlText(GetParent(Dialog), chx1, Overrride);
+						}
+						break;
+					case CDN_SELCHANGE:
+						if (!Last) {
+							CONST HWND Parent = GetParent(Dialog);
+							TCHAR FileName[MAX_PATH];
+							if (CommDlg_OpenSave_GetFilePath(Parent, FileName, MAX_PATH) < MAX_PATH) {
+								if (CONST WORD Version = QueryVersion(FileName)) {
+									if (Version < 700) Tibia::SetVersionString(700);
+									else if (Version > LATEST) Tibia::SetVersionString(LATEST);
+									else Tibia::SetVersionString(Version);
+									CommDlg_OpenSave_SetControlText(Parent, IDOK, Tibia::VersionString);
+								}
+								else {
+									CommDlg_OpenSave_SetControlText(Parent, IDOK, _T("OK"));
+								}
+							}
 						}
 						break;
 					case CDN_FILEOK:

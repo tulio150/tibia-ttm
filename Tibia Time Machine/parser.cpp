@@ -269,7 +269,6 @@ BOOL Parser830::ParseOutgoingLogin() {
 		return FALSE;
 	}
 	/*HardwareInformation = GetData(47);  8.42+*/
-	//Parser700::Account = NewAccount.Len; //backwards compatibility
 	Account.Wipe();
 	Password.Wipe();
 	Account = NewAccount;

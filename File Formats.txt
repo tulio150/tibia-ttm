@@ -48,7 +48,7 @@ TibiaCam .cam: (https://github.com/exoticprgmr/bynacam)
 [x bytes] LZMA Compressed data:
 	[1 bytes] Fake TibiCAM version (6)
 	[1 bytes] Fake TibiCAM format version (2)
-	[4 bytes] Number of packets + 57
+	[4 bytes] Number of packets + 57 (55 for BynaCam reloaded 2.0, 53 for old BynaCam)
 	For:
 		[2 bytes] Received size
 		[4 bytes] Received time
