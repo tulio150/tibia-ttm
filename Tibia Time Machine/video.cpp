@@ -514,6 +514,10 @@ namespace Video {
 		}
 		return RecKey;
 	}
+	inline WORD GuessVersion(CONST BYTE Encryption, CONST BYTE Version) {
+		CONST WORD Versions[] = { 700, WORD(Encryption < 2 ? 710 : 730), 770, 772, 800, 830, 980, 1054, 1058, 1080, LATEST };
+		return Versions[Version < 12 ? Version - 2 : 10];
+	}
 	WORD GuessVersion(CONST PacketData& Src) { // Timestamps idea from TibiaRC
 		if (Src.Size > 50) for (WORD i = Src.Size - 50; i--;) {
 			if (Src.Data[i] == 0xB4 && !DiffMemory(Src.Data + i + 4, "Your last visit in Tibia: ", 26)) {
@@ -562,9 +566,7 @@ namespace Video {
 		if (!Encryption || Encryption > 2) throw ERROR_CORRUPT_VIDEO;
 		DWORD Packets = File.Read<DWORD>();
 		if (!Last && !Tibia::Running) {
-			CONST WORD Versions[] = { 700, WORD(Encryption < 2 ? 710 : 730), 770, 772, 800, 830, 980, 1054, 1058, 1080, LATEST };
-			Tibia::SetHost(Versions[Version < 12 ? Version - 2 : 10], NULL, LPCTSTR(NULL), PORT); // To start parser with a base version guess
-			Tibia::SetVersionString(Tibia::Version);
+			Tibia::SetHost(GuessVersion(Encryption, Version), NULL, LPCTSTR(NULL), PORT); // To start parser with a base version guess
 		}
 		try {
 			Converter Src;
@@ -613,7 +615,7 @@ namespace Video {
 	}
 
 	DWORD DetectFormat() {
-		if (LPCTSTR Extension = PathFindExtension(FileName)) {
+		if (CONST LPCTSTR Extension = PathFindExtension(FileName)) {
 			if (!_tcsicmp(Extension, _T(".ttm"))) {
 				return FILETYPE_TTM;
 			}
@@ -771,34 +773,29 @@ namespace Video {
 	}
 
 	WORD QueryVersion(CONST LPCTSTR FileName) {
-		if (LPCTSTR Extension = PathFindExtension(FileName)) {
+		if (CONST LPCTSTR Extension = PathFindExtension(FileName)) {
 			try {
 				if (!_tcsicmp(Extension, _T(".ttm"))) {
 					return ReadingFile(FileName).Read<WORD>();
 				}
 				else if (!_tcsicmp(Extension, _T(".cam"))) {
-					ReadingFile File(FileName);
-					File.Skip(32);
 					BYTE Version[4];
-					File.Read(Version);
+					ReadingFile(FileName).Skip(32).Read(Version);
 					return Version[0] > 99 || Version[1] > 9 || Version[2] > 9 || Version[3] ? 0 : Decimal(3, Split3(Version, 0, 1, 2));
 				}
 				else if (!_tcsicmp(Extension, _T(".tmv"))) {
-					GzipMappedFile File(FileName);
+					GzipMappedFile File(FileName, 1024);
 					if (File.Read<WORD>() != 2) return 0;
 					return File.Read<WORD>();
 				}
 				else if (!_tcsicmp(Extension, _T(".rec"))) {
-					MappedFile File(FileName);
+					MappedFile File(FileName, 65552);
 					CONST BYTE Version = File.Read<BYTE>();
 					if (Version < 2) return 0;
 					CONST BYTE Encryption = File.Read<BYTE>();
 					if (!Encryption || Encryption > 2) return 0;
 					DWORD Packets = File.Read<DWORD>();
-					if (!Tibia::Running) {
-						CONST WORD Versions[] = { 700, WORD(Encryption < 2 ? 710 : 730), 770, 772, 800, 830, 980, 1054, 1058, 1080, LATEST };
-						Tibia::Version = Versions[Version < 12 ? Version - 2 : 10];
-					}
+					if (!Tibia::Running) Tibia::SetHost(GuessVersion(Encryption, Version), NULL, LPCTSTR(NULL), PORT);
 					Converter Src;
 					if (Encryption < 2) do {
 						CONST DWORD Size = File.Read<DWORD>();
@@ -823,16 +820,12 @@ namespace Video {
 					}
 					if (First) {
 						WORD Guess = GuessVersion(*&*First);
-						Current->EndSession();
-						Current = First;
-						First = NULL;
-						Unload();
-						return Guess;
+						CancelOpen(FALSE);
+						return Guess ? Guess : GuessVersion(Encryption, Version);
 					}
 				}
 			}
-			catch (bad_read()) {}
-			catch (bad_alloc()) {}
+			catch (exception&) {}
 		}
 		return 0;
 	}

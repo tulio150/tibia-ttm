@@ -61,8 +61,9 @@ public:
 	inline BOOL Peek() CONST {
 		return SetFilePointer(Handle, 0, NULL, FILE_CURRENT) < GetSize();
 	}
-	inline VOID Skip(CONST DWORD Size) CONST {
+	inline CONST ReadingFile& Skip(CONST DWORD Size) CONST {
 		if (SetFilePointer(Handle, Size, NULL, FILE_CURRENT) == INVALID_SET_FILE_POINTER) throw bad_read();
+		return *this;
 	}
 	inline VOID Read(CONST LPVOID Dest, CONST DWORD Size) CONST {
 		DWORD Read;
@@ -127,19 +128,20 @@ protected:
 	}
 
 public:
-	inline MappedFile(CONST LPCTSTR FileName) { // memory mapping causes SEH, emulate instead
+	inline MappedFile(CONST LPCTSTR FileName, CONST DWORD Max = 0) { // memory mapping causes SEH, emulate instead
 		ReadingFile File(FileName);
 		if (DWORD Size = File.GetSize()) {
+			if (Max && Max < Size) Size = Max;
 			Realloc(Size);
 			try {
 				File.Read(Ptr, Size);
-				return;
 			}
-			catch (...) {
+			catch (exception&) {
 				this->~MappedFile();
+				throw;
 			}
 		}
-		throw bad_alloc();
+		else throw bad_alloc();
 	}
 	inline ~MappedFile() {
 		VirtualFree(Ptr, NULL, MEM_RELEASE);
@@ -270,7 +272,7 @@ public:
 
 class GzipMappedFile : private z_stream, MappedFile {
 public:
-	inline GzipMappedFile(CONST LPCTSTR FileName) : MappedFile(FileName) {
+	inline GzipMappedFile(CONST LPCTSTR FileName, CONST DWORD Max = 0) : MappedFile(FileName, Max) {
 		zalloc = Z_NULL;
 		zfree = Z_NULL;
 		if (inflateInit2(this, MAX_WBITS + 16) != Z_OK) throw bad_alloc();
