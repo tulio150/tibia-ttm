@@ -1298,7 +1298,7 @@ namespace Tibia {
 		if (Timestamp >= 20040121) return 721;
 		if (Timestamp >= 20031216) return 720;
 		//if (Timestamp >= 20031208) return 713; // test server
-		//if (Timestamp >= 20030903) return 712; // test server
+		//if (Timestamp >= 20030903) return 712; // minor patch
 		if (Timestamp >= 20030627) return 711;
 		if (Timestamp >= 20021217) return 710;
 		if (Timestamp >= 20021121) return 703; // client version 7.02
