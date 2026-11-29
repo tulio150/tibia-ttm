@@ -852,7 +852,7 @@ namespace Video {
 						if (!Last) {
 							CONST HWND Parent = GetParent(Dialog);
 							TCHAR FileName[MAX_PATH];
-							if (CommDlg_OpenSave_GetFilePath(Parent, FileName, MAX_PATH) < MAX_PATH) {
+							if (CommDlg_OpenSave_GetFilePath(Parent, FileName, MAX_PATH)) {
 								if (CONST WORD Version = QueryVersion(FileName)) {
 									if (Version < 700) Tibia::SetVersionString(700);
 									else if (Version > LATEST) Tibia::SetVersionString(LATEST);
