@@ -577,8 +577,8 @@ namespace Video {
 			else {
 				if (Packets < 58) throw ERROR_CORRUPT_VIDEO;
 				if (Version > 4 && !GetRecKey()) throw ERROR_CANNOT_OPEN_VIDEO_FILE;
-				Packets -= 57;
 				CONST CHAR Mod = Version < 4 ? 5 : Version < 6 ? 8 : 6;
+				Packets -= 57;
 				for (DWORD i = 0; i < Packets; MainWnd::Progress_Set(++i, Packets)) {
 					DWORD Size = File.Read<WORD>();
 					File.Read(Src.Time);
@@ -770,60 +770,61 @@ namespace Video {
 	}
 
 	WORD QueryVersion(CONST LPCTSTR FileName) {
-		if (CONST LPCTSTR Extension = PathFindExtension(FileName)) {
-			try {
-				if (!_tcsicmp(Extension, _T(".ttm"))) {
-					return ReadingFile(FileName).Read<WORD>();
-				}
-				else if (!_tcsicmp(Extension, _T(".cam"))) {
-					BYTE Version[4];
-					ReadingFile(FileName).Skip(32).Read(Version);
-					return Version[0] > 99 || Version[1] > 9 || Version[2] > 9 || Version[3] ? 0 : Decimal(3, Split3(Version, 0, 1, 2));
-				}
-				else if (!_tcsicmp(Extension, _T(".tmv"))) {
-					GzipMappedFile File(FileName, 1024);
-					if (File.Read<WORD>() != 2) return 0;
-					return File.Read<WORD>();
-				}
-				else if (!_tcsicmp(Extension, _T(".rec"))) {
-					MappedFile File(FileName, 65552);
-					CONST BYTE Version = File.Read<BYTE>();
-					if (Version < 2) return 0;
-					CONST BYTE Encryption = File.Read<BYTE>();
-					if (!Encryption || Encryption > 2) return 0;
-					DWORD Packets = File.Read<DWORD>();
-					if (!Tibia::Running) Tibia::SetHost(GuessVersion(Encryption, Version), NULL, LPCTSTR(NULL), PORT);
-					Converter Src;
-					if (Encryption < 2) do {
+		if (CONST LPCTSTR Extension = PathFindExtension(FileName)) try {
+			if (!_tcsicmp(Extension, _T(".ttm"))) {
+				return ReadingFile(FileName).Read<WORD>();
+			}
+			else if (!_tcsicmp(Extension, _T(".cam"))) {
+				BYTE Version[4];
+				ReadingFile(FileName).Skip(32).Read(Version);
+				return Version[0] > 99 || Version[1] > 9 || Version[2] > 9 || Version[3] ? 0 : Decimal(3, Split3(Version, 0, 1, 2));
+			}
+			else if (!_tcsicmp(Extension, _T(".tmv"))) {
+				GzipMappedFile File(FileName, 1024);
+				if (File.Read<WORD>() != 2) return 0;
+				return File.Read<WORD>();
+			}
+			else if (!_tcsicmp(Extension, _T(".rec"))) {
+				MappedFile File(FileName, 65552);
+				CONST BYTE Version = File.Read<BYTE>();
+				if (Version < 2) return 0;
+				CONST BYTE Encryption = File.Read<BYTE>();
+				if (!Encryption || Encryption > 2) return 0;
+				DWORD Packets = File.Read<DWORD>();
+				if (!Tibia::Running) Tibia::SetHost(GuessVersion(Encryption, Version), NULL, LPCTSTR(NULL), PORT);
+				Converter Src;
+				if (Encryption < 2) {
+					if (!Packets) return 0;
+					do {
 						CONST DWORD Size = File.Read<DWORD>();
 						File.Read(Src.Time);
 						Src.Read(File.Skip(Size), Size);
 					} while (!First && --Packets);
-					else {
-						if (Packets < 58) return 0;
-						if (Version > 4 && !GetRecKey()) return 0;
-						Packets -= 57;
-						CONST CHAR Mod = Version < 4 ? 5 : Version < 6 ? 8 : 6;
-						do {
-							DWORD Size = File.Read<WORD>();
-							File.Read(Src.Time);
-							CONST LPBYTE Data = File.Skip(Size);
-							if (File.Read<DWORD>() != adler32(1, Data, Size)) return 0;
-							CHAR Key = Size + Src.Time - 31, Rem;
-							for (DWORD i = 0; i < Size; i++) Data[i] += ((Rem = (Key += 33) % Mod) > 0 ? Rem - Mod : Rem) - Key;
-							if (Version > 4 && !CryptDecrypt(RecKey, NULL, TRUE, NULL, Data, &Size)) return 0;
-							Src.Read(Data, Size);
-						} while (!First && --Packets);
-					}
-					if (First) {
-						WORD Guess = GuessVersion(*&*First);
-						CancelOpen(FALSE);
-						return Guess ? Guess : GuessVersion(Encryption, Version);
-					}
+				}
+				else {
+					if (Packets < 58) return 0;
+					if (Version > 4 && !GetRecKey()) return 0;
+					CONST CHAR Mod = Version < 4 ? 5 : Version < 6 ? 8 : 6;
+					Packets -= 57;
+					do {
+						DWORD Size = File.Read<WORD>();
+						File.Read(Src.Time);
+						CONST LPBYTE Data = File.Skip(Size);
+						if (File.Read<DWORD>() != adler32(1, Data, Size)) return 0;
+						CHAR Key = Size + Src.Time - 31, Rem;
+						for (DWORD i = 0; i < Size; i++) Data[i] += ((Rem = (Key += 33) % Mod) > 0 ? Rem - Mod : Rem) - Key;
+						if (Version > 4 && !CryptDecrypt(RecKey, NULL, TRUE, NULL, Data, &Size)) return 0;
+						Src.Read(Data, Size);
+					} while (!First && --Packets);
+				}
+				if (First) {
+					WORD Guess = GuessVersion(*&*First);
+					CancelOpen(FALSE);
+					return Guess ? Guess : GuessVersion(Encryption, Version);
 				}
 			}
-			catch (exception&) {}
 		}
+		catch (exception&) {}
 		return 0;
 	}
 
@@ -848,9 +849,8 @@ namespace Video {
 									CommDlg_OpenSave_SetControlText(Parent, IDOK, Tibia::VersionString);
 								}
 								else {
-									TCHAR Open[40];
-									LoadString(NULL, BUTTON_OPEN, Open, 40);
-									CommDlg_OpenSave_SetControlText(Parent, IDOK, Open);
+									LoadString(NULL, BUTTON_OPEN, FileName, MAX_PATH);
+									CommDlg_OpenSave_SetControlText(Parent, IDOK, FileName);
 								}
 							}
 						}
