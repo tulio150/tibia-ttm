@@ -843,16 +843,15 @@ namespace Video {
 					case CDN_SELCHANGE:
 						if (!Last) {
 							CONST HWND Parent = GetParent(Dialog);
-							TCHAR FileName[MAX_PATH];
-							if (CommDlg_OpenSave_GetFilePath(Parent, FileName, MAX_PATH)) {
-								if (CONST WORD Version = QueryVersion(FileName)) {
-									Tibia::SetVersionString(Version < 700 ? 700 : Version < LATEST ? Version : LATEST);
-									CommDlg_OpenSave_SetControlText(Parent, IDOK, Tibia::VersionString);
-								}
-								else {
-									LoadString(NULL, BUTTON_OPEN, FileName, MAX_PATH);
-									CommDlg_OpenSave_SetControlText(Parent, IDOK, FileName);
-								}
+							TCHAR FileName[MAX_PATH] = _T("");
+							CommDlg_OpenSave_GetFilePath(Parent, FileName, MAX_PATH);
+							if (CONST WORD Version = QueryVersion(FileName)) {
+								Tibia::SetVersionString(Version < 700 ? 700 : Version < LATEST ? Version : LATEST);
+								CommDlg_OpenSave_SetControlText(Parent, IDOK, Tibia::VersionString);
+							}
+							else {
+								LoadString(NULL, BUTTON_OPEN, FileName, MAX_PATH);
+								CommDlg_OpenSave_SetControlText(Parent, IDOK, FileName);
 							}
 						}
 						break;
