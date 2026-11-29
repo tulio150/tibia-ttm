@@ -860,7 +860,9 @@ namespace Video {
 									CommDlg_OpenSave_SetControlText(Parent, IDOK, Tibia::VersionString);
 								}
 								else {
-									CommDlg_OpenSave_SetControlText(Parent, IDOK, _T("OK"));
+									TCHAR Open[40];
+									LoadString(NULL, BUTTON_OPEN, Open, 40);
+									CommDlg_OpenSave_SetControlText(Parent, IDOK, Open);
 								}
 							}
 						}
