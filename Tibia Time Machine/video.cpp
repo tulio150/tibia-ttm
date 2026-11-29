@@ -272,7 +272,7 @@ namespace Video {
 	}
 
 	BYTE RECVersion() {
-		return Tibia::Version >= 1080 ? 11 : Tibia::Version >= 1058 ? 10 : Tibia::Version >= 1054 ? 9 : Tibia::Version >= 980 ? 8 : Tibia::Version >= 830 ? 7 : Tibia::Version >= 800 ? 6 : Tibia::Version >= 772 ? 5 : Tibia::Version >= 770 ? 4 : Tibia::Version >= 710 ? 3 : 2;
+		return Tibia::Version >= 1080 ? 11 : Tibia::Version >= 1058 ? 10 : Tibia::Version >= 1054 ? 9 : Tibia::Version >= 980 ? 8 : Tibia::Version >= 830 ? 7 : Tibia::Version >= 800 ? 6 : Tibia::Version >= 772 ? 5 : Tibia::Version >= 770 ? 4 : Tibia::Version >= 711 ? 3 : 2;
 	}
 	INT CAMProgressCallback(LPVOID This, QWORD DecSize, QWORD EncSize, QWORD TotalSize) { //Provided by my custom LzmaLib
 		MainWnd::Progress_Set(DecSize, TotalSize);
@@ -515,7 +515,7 @@ namespace Video {
 		return RecKey;
 	}
 	inline WORD GuessVersion(CONST BYTE Encryption, CONST BYTE Version) {
-		CONST WORD Versions[] = { 700, WORD(Encryption < 2 ? 710 : 730), 770, 772, 800, 830, 980, 1054, 1058, 1080, LATEST };
+		CONST WORD Versions[] = { 700, WORD(Encryption < 2 ? 711 : 727), 770, 772, 800, 830, 980, 1054, 1058, 1080, LATEST };
 		return Versions[Version < 12 ? Version - 2 : 10];
 	}
 	WORD GuessVersion(CONST PacketData& Src) { // Timestamps idea from TibiaRC
@@ -818,6 +818,7 @@ namespace Video {
 					} while (!First && --Packets);
 				}
 				if (First) {
+					OutputDebugString(Tibia::VersionString);
 					WORD Guess = GuessVersion(*&*First);
 					CancelOpen(FALSE);
 					return Guess ? Guess : GuessVersion(Encryption, Version);
