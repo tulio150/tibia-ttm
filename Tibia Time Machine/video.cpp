@@ -565,9 +565,8 @@ namespace Video {
 		CONST BYTE Encryption = File.Read<BYTE>();
 		if (!Encryption || Encryption > 2) throw ERROR_CORRUPT_VIDEO;
 		DWORD Packets = File.Read<DWORD>();
-		if (!Last && !Tibia::Running) {
-			Tibia::SetHost(GuessVersion(Encryption, Version), NULL, LPCTSTR(NULL), PORT); // To start parser with a base version guess
-		}
+		if (!Last && !Tibia::Running) Tibia::SetHost(GuessVersion(Encryption, Version), NULL, LPCTSTR(NULL), PORT); // To start parser with a base version guess
+		else if (!Override && Tibia::HostLen) throw ERROR_WRONG_HOST;
 		try {
 			Converter Src;
 			if (Encryption < 2) for (DWORD i = 0; i < Packets; MainWnd::Progress_Set(++i, Packets)) {
@@ -595,17 +594,15 @@ namespace Video {
 		catch (bad_read&) { } // truncated rec files are very common, accept them
 		if (!Started()) throw ERROR_CORRUPT_VIDEO;
 		if (!Last && !Tibia::Running) {
-			CONST WORD Guessed = GuessVersion(*&*Started());
-			if (!Guessed || Override) {
-				if (Guessed) Tibia::Version = Guessed;
+			if (CONST WORD Guessed = GuessVersion(*&*Started())) Tibia::Version = Guessed;
+			else Override = TRUE;
+			if (!Override) Tibia::SetVersionString(Tibia::Version);
+			else {
 				MainWnd::Progress_Pause();
 				if (!Loader().Run(Parent, TITLE_LOADER_OVERRIDE)) {
 					Tibia::SetVersionString(Tibia::Version);
 					Override = FALSE;
 				}
-			}
-			else {
-				Tibia::SetVersionString(Tibia::Version = Guessed);
 			}
 		}
 		else if (!Override && Tibia::Version != GuessVersion(*&*Started())) {
