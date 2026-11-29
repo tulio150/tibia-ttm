@@ -89,7 +89,7 @@ namespace Tibia {
 	WORD VersionFromString() {
 		while (VersionString[0] == '0') {
 			ListAssign(5, Split5(VersionString, 0, 1, 2, 3, 4), Split5(VersionString, 1, 2, 3, 4, 5));
-			VersionString[5] = 'x';
+			VersionString[5] = NULL;
 		}
 		if (VersionString[0]) {
 			if (!VersionString[1]) { //X -> X.00

@@ -854,9 +854,7 @@ namespace Video {
 							TCHAR FileName[MAX_PATH];
 							if (CommDlg_OpenSave_GetFilePath(Parent, FileName, MAX_PATH)) {
 								if (CONST WORD Version = QueryVersion(FileName)) {
-									if (Version < 700) Tibia::SetVersionString(700);
-									else if (Version > LATEST) Tibia::SetVersionString(LATEST);
-									else Tibia::SetVersionString(Version);
+									Tibia::SetVersionString(Version < 700 ? 700 : Version < LATEST ? Version : LATEST);
 									CommDlg_OpenSave_SetControlText(Parent, IDOK, Tibia::VersionString);
 								}
 								else {
